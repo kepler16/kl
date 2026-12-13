@@ -22,6 +22,7 @@ subdir | string? | A directory path within the remote repository that the `modul
 
 Field | Type | Description
 -|-|-
+backend | `native` \| `krout`? | What serves the module's routes. `native` uses the proxy and DNS containers started by `kl network start`. `krout` hands routing and DNS over to [krout](https://github.com/kepler16/krout). Defaults to `native`. See [Backends](../README.md#backends).
 services | map<string, [Service](#Service)>? | A set of services defined by the module
 routes | map<string, [Route](#Route)>? | A set of routes defined by the module
 

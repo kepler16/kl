@@ -45,3 +45,8 @@
   (let [routes (build-routes module-name module)
         file (get-proxies-projection-file module-name)]
     (spit file (yaml/generate-string routes))))
+
+(defn remove-proxy-config! [module-name]
+  (let [^java.io.File file (get-proxies-projection-file module-name)]
+    (when (.exists file)
+      (.delete file))))

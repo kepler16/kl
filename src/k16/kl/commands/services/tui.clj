@@ -1,10 +1,12 @@
 (ns k16.kl.commands.services.tui
   (:require
    [charm.core :as charm]
+   [cli-matic.utils :as cli.utils]
    [clojure.string :as str]
+   [k16.kl.api.backend :as api.backend]
    [k16.kl.api.fs :as api.fs]
+   [k16.kl.api.krout :as api.krout]
    [k16.kl.api.module :as api.module]
-   [k16.kl.api.proxy :as api.proxy]
    [k16.kl.api.resolver :as api.resolver]
    [k16.kl.api.state :as api.state]
    [meta-merge.core :as metamerge]))
@@ -138,8 +140,8 @@
                     services)]
         (api.state/save-state module-name updated-state)
         (let [merged-module (metamerge/meta-merge module updated-state)]
-          (api.proxy/write-proxy-config! {:module-name module-name
-                                          :module merged-module}))))))
+          (api.backend/write-network-config! {:module-name module-name
+                                              :module merged-module}))))))
 
 (defn- render-tabs [state]
   (let [tabs (->> (:module-names state)
@@ -252,12 +254,23 @@
     :else
     [state nil]))
 
+(defn- krout-module? [module-name]
+  (let [{:keys [modules]} (api.resolver/pull! module-name {})]
+    (api.backend/krout? (api.module/get-resolved-module module-name modules))))
+
 (defn run-tui! [{:keys [module]}]
   (let [{:keys [default-module]} (api.fs/read-edn (api.fs/get-config-file))
-        modules (api.fs/list-modules)
-        default (or module default-module (first (sort modules)))
-        initial-state (build-initial-state modules default)]
-    (charm/run {:init (fn [] [initial-state nil])
-                :update update-fn
-                :view view
-                :alt-screen true})))
+        ;; Endpoints of modules on the krout backend are switched in krout.
+        modules (into [] (remove krout-module?) (api.fs/list-modules))
+        default (or module default-module (first (sort modules)))]
+
+    (when (and module (not (some #{module} modules)))
+      (cli.utils/exit! (api.krout/managed-notice module) 1))
+    (when (empty? modules)
+      (cli.utils/exit! "Every module uses the krout backend, so there are no endpoints for kl to manage." 1))
+
+    (let [initial-state (build-initial-state modules default)]
+      (charm/run {:init (fn [] [initial-state nil])
+                  :update update-fn
+                  :view view
+                  :alt-screen true}))))

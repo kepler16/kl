@@ -2,9 +2,9 @@
   (:require
    [cli-matic.utils :as cli.utils]
    [clojure.pprint :as pprint]
+   [k16.kl.api.backend :as api.backend]
    [k16.kl.api.executor :as api.executor]
    [k16.kl.api.module :as api.module]
-   [k16.kl.api.proxy :as api.proxy]
    [k16.kl.api.resolver :as api.resolver]
    [k16.kl.api.state :as api.state]
    [k16.kl.prompt :as prompt]
@@ -52,6 +52,10 @@
                  {:keys [modules]} (api.resolver/pull! module-name {})
                  module (api.module/get-resolved-module module-name modules)
 
+                 ;; Resolved before anything is selected or started, so that a
+                 ;; backend which cannot serve containers stops the command.
+                 dns (api.backend/container-dns module)
+
                  state (api.state/get-state module-name)
 
                  options (mapv (fn [[container-name]]
@@ -79,11 +83,12 @@
              (api.state/save-state module-name updated-state)
 
              (let [module (metamerge/meta-merge module updated-state)]
-               (api.proxy/write-proxy-config! {:module-name module-name
-                                               :module module})
-               (api.executor/run-module! {:module-name module-name
-                                          :module module
-                                          :direction :up}))))})
+               (api.backend/write-network-config! {:module-name module-name
+                                                   :module module})
+               (api.backend/run-module! {:module-name module-name
+                                         :module module
+                                         :direction :up
+                                         :dns dns}))))})
 
 (def ^:private stop-cmd
   {:command "stop"

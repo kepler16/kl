@@ -1,8 +1,9 @@
 (ns k16.kl.commands.routes
   (:require
    [clojure.pprint :as pprint]
+   [k16.kl.api.backend :as api.backend]
+   [k16.kl.api.krout :as api.krout]
    [k16.kl.api.module :as api.module]
-   [k16.kl.api.proxy :as api.proxy]
    [k16.kl.api.resolver :as api.resolver]
    [k16.kl.log :as log]
    [k16.kl.prompt.config :as prompt.config]))
@@ -40,13 +41,8 @@
                                       (assoc :endpoint (:endpoint-name route))
                                       (assoc :url (-> route :endpoint :url))))))))
 
-(defn- list-routes [props]
-  (let [module-name (prompt.config/get-module-name props)
-
-        {:keys [modules]} (api.resolver/pull! module-name {})
-        module (api.module/get-resolved-module module-name modules)
-
-        routes
+(defn- print-routes [props module]
+  (let [routes
         (->> (get-in module [:network :routes])
              (map (fn [[route-name route]]
                     (let [service (get-in module [:network :services (:service route)])
@@ -72,16 +68,28 @@
       "tree" (list-routes-tree routes)
       "table" (list-routes-table routes))))
 
+(defn- list-routes [props]
+  (let [module-name (prompt.config/get-module-name props)
+
+        {:keys [modules]} (api.resolver/pull! module-name {})
+        module (api.module/get-resolved-module module-name modules)]
+    (if (api.backend/krout? module)
+      (log/info (api.krout/managed-notice module-name))
+      (print-routes props module))))
+
 (defn- apply-routes! [props]
   (let [module-name (prompt.config/get-module-name props)
 
         {:keys [modules]} (api.resolver/pull! module-name {})
         module (api.module/get-resolved-module module-name modules)]
 
-    (api.proxy/write-proxy-config! {:module-name module-name
-                                    :module module})
+    (api.backend/write-network-config! {:module-name module-name
+                                        :module module})
 
-    (log/info "Routes applied")))
+    (if (api.backend/krout? module)
+      (log/info (str "Routes applied to the krout namespace @|bold "
+                     (api.krout/namespace-name module-name) "|@"))
+      (log/info "Routes applied"))))
 
 (def cmd
   {:command "routes"

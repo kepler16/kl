@@ -47,6 +47,7 @@
 
 (def ?Network
   [:map
+   [:backend {:optional true} [:enum :native :krout]]
    [:services {:optional true} [:map-of :keyword ?Service]]
    [:routes {:optional true} [:map-of :keyword ?Route]]])
 

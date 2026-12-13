@@ -21,6 +21,7 @@ stack so long as the stack is or can be dockerized.
   - [**Services**](#services)
   - [**Endpoints**](#endpoints)
   - [**Routes**](#routes)
+  - [**Backends**](#backends)
 - [**Prompts**](#Prompts)
 
 ---
@@ -283,6 +284,58 @@ A route is an HTTP routing rule made up of a combination of `host` and `prefix`.
 [service](#services) and will route to whichever `default-endpoint` is configured on the service. A route may also
 specify a specific [endpoint](#endpoint) on the service to route through which would override the default endpoint
 configured on the service.
+
+## Backends
+
+A module chooses which networking backend serves its routes with the `backend` field of its network config. It can be
+set in a shared module or overridden in your local module.
+
+```clojure
+{:network {:backend :krout
+           :services {...}
+           :routes {...}}}
+```
+
+| Backend   | What serves the module's routes                                                  |
+| --------- | -------------------------------------------------------------------------------- |
+| `:native` | The proxy and DNS containers started by `kl network start`. This is the default. |
+| `:krout`  | [krout](https://github.com/kepler16/krout), which you install and run yourself.  |
+
+Both backends listen on port 80, so every module on a machine should use the same one.
+
+#### The krout backend
+
+With `:backend :krout` kl hands the module's networking over to krout:
+
+- `kl routes apply` and `kl containers run` write the module's services and routes into krout's configuration, as the
+  namespace `kl-<module>`.
+- Containers get krout's docker agent as their DNS server. `kl containers run` stops with an error when the krout daemon
+  or its agent is not running.
+- kl creates the shared `kl` docker network when it does not exist yet.
+- kl does not start, stop or configure krout, and `kl network start` is not needed.
+
+Endpoints are still written the same way in the module. kl rewrites them for krout, which runs on the host and not
+inside the docker network:
+
+| In the module                                                       | Given to krout                                |
+| ------------------------------------------------------------------- | --------------------------------------------- |
+| `http://host.docker.internal:3000`                                  | `http://localhost:3000`                       |
+| `http://grafana:3000`, where `grafana` is a container of the module | `container+http://kl-<module>-grafana-1:3000` |
+| `h2c://spicedb:50051`, where `spicedb` is a container of the module | `container+h2c://kl-<module>-spicedb-1:50051` |
+| Anything else                                                       | Unchanged                                     |
+
+A container that sets `container_name` is addressed by that name.
+
+Once a module uses krout, its services and routes are managed there. `kl services`, `kl endpoints` and `kl routes list`
+point you at krout instead of listing anything, and endpoints are switched with krout:
+
+```sh
+krout service list -n kl-<module>
+krout service use <service> <endpoint> -n kl-<module>
+```
+
+Endpoint selections made in kl before the switch are not carried over. Each service starts on the `default-endpoint`
+from its module.
 
 ---
 

@@ -10,6 +10,12 @@
 
 (set! *warn-on-reflection* true)
 
+(defn backend
+  "The networking backend a module asks for. `:native` runs kl's own proxy and
+  DNS containers, `:krout` hands routing and DNS over to krout."
+  [module]
+  (get-in module [:network :backend] :native))
+
 (defn- filter-by-known [left right]
   (into {}
         (filter (fn [[container-name]]
@@ -33,13 +39,22 @@
         state-containers
         (filter-by-known (:containers state) (:containers merged-root))
 
+        ;; With the krout backend, endpoint selection lives in krout. Applying
+        ;; selections left over in kl's state would silently change the
+        ;; defaults that krout is given.
+        native? (= :native (backend merged-root))
+
         state-services
-        (filter-by-known (get-in state [:network :services])
-                         (get-in merged-root [:network :services]))
+        (if native?
+          (filter-by-known (get-in state [:network :services])
+                           (get-in merged-root [:network :services]))
+          {})
 
         state-routes
-        (filter-by-known (get-in state [:network :routes])
-                         (get-in merged-root [:network :routes]))
+        (if native?
+          (filter-by-known (get-in state [:network :routes])
+                           (get-in merged-root [:network :routes]))
+          {})
 
         final
         (metamerge/meta-merge merged-root {:containers state-containers

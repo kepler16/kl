@@ -19,7 +19,7 @@ With this topology, the following properties are observed:
   the proxy inside the network
 
 > Note: All docker containers that need to be able to resolve `.test` domains must have their DNS server (use the flag
-  > `--dns`) set to the IP of the CoreDNS container.
+> `--dns`) set to the IP of the CoreDNS container.
 
 ```mermaid
 flowchart TD
@@ -80,7 +80,7 @@ Substituting all occurrences of `example` with the service name (i.e. `example`)
 process is bound to on your host.
 
 > Note that because the Traefik proxy is running in the docker network you need to refer to your host machine as
-  > `host.docker.internal` instead of the normal `localhost` or `127.0.0.1`.
+> `host.docker.internal` instead of the normal `localhost` or `127.0.0.1`.
 
 Traefik will automatically detect the file change and reconfigure itself.
 
@@ -90,3 +90,9 @@ You can access `http://proxy.test` to see all configured routing rules.
 
 It is recommended to use [modules](../README.md#modules) and the networking components exposed there instead of manually
 writing proxy configurations.
+
+## The krout backend
+
+Everything above describes the native backend. A module that sets `:network {:backend :krout}` does not use the Traefik
+and CoreDNS containers at all. Its routes are served by [krout](https://github.com/kepler16/krout) running on the host,
+and its containers resolve `.test` domains through krout's docker agent. See [Backends](../README.md#backends).

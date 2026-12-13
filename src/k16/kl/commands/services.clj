@@ -2,8 +2,9 @@
   (:require
    [cli-matic.utils :as cli.utils]
    [clojure.pprint :as pprint]
+   [k16.kl.api.backend :as api.backend]
+   [k16.kl.api.krout :as api.krout]
    [k16.kl.api.module :as api.module]
-   [k16.kl.api.proxy :as api.proxy]
    [k16.kl.api.resolver :as api.resolver]
    [k16.kl.api.state :as api.state]
    [k16.kl.commands.services.tui :as services.tui]
@@ -17,6 +18,9 @@
 
         {:keys [modules]} (api.resolver/pull! module-name {})
         module (api.module/get-resolved-module module-name modules)
+
+        _ (when (api.backend/krout? module)
+            (cli.utils/exit! (api.krout/managed-notice module-name) 1))
 
         state (api.state/get-state module-name)
 
@@ -53,8 +57,8 @@
     (api.state/save-state module-name updated-state)
 
     (let [module (metamerge/meta-merge module updated-state)]
-      (api.proxy/write-proxy-config! {:module-name module-name
-                                      :module module}))
+      (api.backend/write-network-config! {:module-name module-name
+                                          :module module}))
 
     (log/info "@|green Service default-endpoint has been updated |@")))
 
@@ -68,7 +72,9 @@
                          (merge service {:name (name service-name)}))
                        (get-in module [:network :services]))]
 
-    (pprint/print-table [:name :default-endpoint] services)))
+    (if (api.backend/krout? module)
+      (log/info (api.krout/managed-notice module-name))
+      (pprint/print-table [:name :default-endpoint] services))))
 
 (def cmd
   {:command "services"

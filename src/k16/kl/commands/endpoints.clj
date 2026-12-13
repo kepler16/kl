@@ -1,8 +1,11 @@
 (ns k16.kl.commands.endpoints
   (:require
    [clojure.pprint :as pprint]
+   [k16.kl.api.backend :as api.backend]
+   [k16.kl.api.krout :as api.krout]
    [k16.kl.api.module :as api.module]
    [k16.kl.api.resolver :as api.resolver]
+   [k16.kl.log :as log]
    [k16.kl.prompt.config :as prompt.config]))
 
 (defn- list-endpoints [props]
@@ -27,7 +30,9 @@
                                           :is-default (= (:default-endpoint service) endpoint-name)})
                                        (:endpoints service)))))]
 
-    (pprint/print-table [:service :endpoint :url :is-default] endpoints)))
+    (if (api.backend/krout? module)
+      (log/info (api.krout/managed-notice module-name))
+      (pprint/print-table [:service :endpoint :url :is-default] endpoints))))
 
 (def cmd
   {:command "endpoints"
